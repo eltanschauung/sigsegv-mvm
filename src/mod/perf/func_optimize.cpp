@@ -46,43 +46,6 @@ REPLACE_FUNC_MEMBER(bool, CKnownEntity_OperatorEquals, const CKnownEntity &other
 namespace Mod::Perf::Func_Optimize
 {   
 
-    constexpr uint8_t s_Buf_CMDLCache_BeginEndLock[] = {
-        0xc3, 0x90,                      //ret
-	};
-
-    struct CPatch_CMDLCache_BeginEndLock : public CPatch
-	{
-		CPatch_CMDLCache_BeginEndLock(std::string name) : CPatch(sizeof(s_Buf_CMDLCache_BeginEndLock)), name(name)  {}
-		
-		virtual const char *GetFuncName() const override { return name.c_str(); }
-		virtual uint32_t GetFuncOffMin() const override  { return 0x0000; }
-		virtual uint32_t GetFuncOffMax() const override  { return 0x0000; } // @ +0x00af
-		
-		virtual bool GetVerifyInfo(ByteBuf& buf, ByteBuf& mask) const override
-		{
-			buf.CopyFrom(s_Buf_CMDLCache_BeginEndLock);
-			
-			mask.SetAll(0x00);
-			
-			return true;
-		}
-		
-		virtual bool GetPatchInfo(ByteBuf& buf, ByteBuf& mask) const override
-		{
-			buf.CopyFrom(s_Buf_CMDLCache_BeginEndLock);
-			mask.SetAll(0xFF);
-			
-			return true;
-		}
-		
-		virtual bool AdjustPatchInfo(ByteBuf& buf) const override
-		{
-			buf.CopyFrom(s_Buf_CMDLCache_BeginEndLock);
-			return true;
-		}
-        std::string name;
-	};
-
 #ifdef SE_IS_TF2
 
 	constexpr uint8_t s_Buf_CTFPlayerShared_ConditionGameRulesThink[] = {
@@ -361,56 +324,6 @@ namespace Mod::Perf::Func_Optimize
         return (CBasePlayer *)edict->GetUnknown();
     }
 
-    RefCount rc_CBaseEntity_PrecacheModel;
-    DETOUR_DECL_STATIC(int, CBaseEntity_PrecacheModel, const char *model)
-	{
-        int index = modelinfo->GetModelIndex(model);
-        if (index != -1 && !IsDynamicModelIndex(index)) {
-            return index;
-        }
-        return DETOUR_STATIC_CALL(model);
-    }
-
-    class CModelLoader {};
-    GlobalThunk<CModelLoader *> modelloader("modelloader");
-    MemberFuncThunk<CModelLoader *, void> CModelLoader_FlushDynamicModels("CModelLoader::FlushDynamicModels");
-    DETOUR_DECL_MEMBER(int, CModelInfoServer_RegisterDynamicModel, const char *model, bool isClient)
-	{
-        int index = modelinfo->GetModelIndex(model);
-        if (index != -1) {
-            return index;
-        }
-        auto ret = DETOUR_MEMBER_CALL(model, isClient);
-        CModelLoader_FlushDynamicModels(modelloader.GetRef());
-        return ret;
-        //return CBaseEntity::PrecacheModel(model);
-        // if (useOrig) return DETOUR_MEMBER_CALL(model, isClient);
-        
-        // auto player = reinterpret_cast<CTFPlayer *>(this);
-        // auto data = GetExtraPlayerData(player, false);
-        // if (data != nullptr) {
-        //     auto handle = data->quickItemInLoadoutSlot[slot];
-        //     auto ent = handle.Get();
-        //     if (handle.IsValid() && (ent == nullptr || ent->GetOwnerEntity() != player)) {
-        //         ent = static_cast<CEconEntity *>(DETOUR_MEMBER_CALL(slot));
-        //         data->quickItemInLoadoutSlot[slot] = ent;
-        //     }
-        //     return ent;
-        // }
-        // return nullptr;
-	}
-    DETOUR_DECL_MEMBER(void, CMDLCache_BeginLock)
-	{
-        AVERAGE_TIME(begin);
-        DETOUR_MEMBER_CALL();
-    }
-    DETOUR_DECL_MEMBER(void, CMDLCache_EndLock)
-	{
-        AVERAGE_TIME(end);
-        DETOUR_MEMBER_CALL();
-        
-    }
-    
 #ifdef SE_IS_TF2
     DETOUR_DECL_STATIC(void, CTFPlayer_PrecacheMvM)
 	{
@@ -777,13 +690,9 @@ namespace Mod::Perf::Func_Optimize
             MOD_ADD_DETOUR_STATIC(UTIL_PlayerByIndex, "UTIL_PlayerByIndex");
 #endif
 
-            // Those detours disable multithreading for mdl load to get rid of performance affecting locks
-            MOD_ADD_DETOUR_STATIC(CBaseEntity_PrecacheModel, "CBaseEntity::PrecacheModel");
-            MOD_ADD_DETOUR_MEMBER(CModelInfoServer_RegisterDynamicModel, "CModelInfoServer::RegisterDynamicModel");
-            // MOD_ADD_DETOUR_MEMBER(CMDLCache_BeginLock, "CMDLCache::BeginLock");
-            // MOD_ADD_DETOUR_MEMBER(CMDLCache_EndLock, "CMDLCache::EndLock");
-			this->AddPatch(new CPatch_CMDLCache_BeginEndLock("CMDLCache::BeginLock"));
-			this->AddPatch(new CPatch_CMDLCache_BeginEndLock("CMDLCache::EndLock"));
+            // Leave model registration, precaching, cache lifetime and cache
+            // locking entirely to the engine. Forced global flushes and lock
+            // bypasses are unsafe alongside asynchronous model/snapshot work.
 #ifdef SE_IS_TF2
             MOD_ADD_DETOUR_STATIC(CTFPlayer_PrecacheMvM, "CTFPlayer::PrecacheMvM");
             

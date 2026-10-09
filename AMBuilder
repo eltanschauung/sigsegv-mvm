@@ -84,7 +84,6 @@ sourceFiles += [
   'src/mod/perf/medigun_shield_damage_events.cpp',
   'src/mod/perf/medigun_shield_damage_interval.cpp',
   'src/mod/perf/mvm_load_popfile.cpp',
-  'src/mod/perf/sendprop_optimize.cpp',
   'src/mod/perf/smokestack_fs_thrash.cpp',
   'src/mod/perf/squad_escort_optimize.cpp',
   'src/mod/perf/virtual_call_optimize.cpp',
@@ -93,6 +92,11 @@ sourceFiles += [
 
 if not Extension.optimize_mods_only:
   sourceFiles += [
+  # The optimize-only package uses Valve's snapshot/packing pipeline. The
+  # legacy sendprop module couples its own workers, encoding caches and
+  # transmit hooks, and forcibly disables sv_parallel_sendsnapshot.
+  'src/mod/perf/sendprop_optimize.cpp',
+
   'src/concolor.cpp',
   'src/util_commands.cpp',
 
