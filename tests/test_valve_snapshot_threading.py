@@ -1,4 +1,4 @@
-"""Bounded source/package regressions for optimize-only's engine networking."""
+"""Bounded source/package regressions for the optimize-only build."""
 
 import ast
 from pathlib import Path
@@ -55,6 +55,15 @@ class ValveSnapshotThreadingTests(unittest.TestCase):
                        "CMDLCache_BeginLock", "CMDLCache_EndLock"):
             self.assertNotIn(marker, source)
 
+    def test_native_wearable_lookup(self):
+        source = (ROOT / "src/mod/perf/func_optimize.cpp").read_text()
+        self.assertNotIn("CPatch_CTFPlayer_GetEquippedWearableForLoadoutSlot", source)
+        # TF2's Eib symbol takes a force-wearable flag even for ordinary queries.
+        hook = source.split("CTFPlayer_GetEntityForLoadoutSlot,", 1)[1].split("#endif", 1)[0]
+        self.assertIn("int slot, bool forceCheckWearable", hook)
+        self.assertIn("DETOUR_MEMBER_CALL(slot, forceCheckWearable)", hook)
+        self.assertNotIn("DETOUR_MEMBER_CALL(slot)", hook)
+
     def test_packaged_binaries_exclude_legacy_module(self):
         if not BINARY_PATHS:
             self.skipTest("pass built .so paths for package verification")
@@ -64,7 +73,8 @@ class ValveSnapshotThreadingTests(unittest.TestCase):
                 self.assertTrue(data.startswith(b"\x7fELF"))
                 for marker in (b"sig_network_threads\0", b"sig_perf_sendprop_optimize\0",
                                b"Perf:SendProp_Optimize\0", b"CModelLoader_FlushDynamicModels",
-                               b"CPatch_CMDLCache_BeginEndLock"):
+                               b"CPatch_CMDLCache_BeginEndLock",
+                               b"CPatch_CTFPlayer_GetEquippedWearableForLoadoutSlot"):
                     self.assertFalse(marker in data, f"removed marker still present: {marker!r}")
 
 
